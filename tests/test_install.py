@@ -13,7 +13,7 @@ PINNED_X64 = '57e448bf9d2a3e6db09378943770f85006b0efb41ef7581e14f17e4eaf331486'
 
 
 class InstallerTests(unittest.TestCase):
-    def install(self, *, bad_hash=False, bad_help=False, wget_fail=False, download_fail=False, curl_broken=False):
+    def install(self, *, bad_hash=False, bad_help=False, wget_fail=False, download_fail=False, curl_broken=False, timeout_missing=False):
         with tempfile.TemporaryDirectory() as cwd:
             root = Path(cwd)
             for part in ['etc/config', 'usr/bin', 'etc/init.d', 'tmp', 'bin', 'www/luci-static/resources/view/forkop']:
@@ -36,12 +36,18 @@ class InstallerTests(unittest.TestCase):
                     '[ "$1" = -O ] || exit 2\n'
                     + ('exit 1\n' if wget_fail or download_fail else 'cp "$TEST_ROOT/download-payload" "$2"\n')
                 ),
+                'bin/timeout': (
+                    '#!/bin/sh\n'
+                    + ('test -f "$TEST_ROOT/timeout-ready"\n' if timeout_missing else 'exit 0\n')
+                ),
                 'bin/apk': (
                     '#!/bin/sh\n'
                     'case "$*" in\n'
                     '  update) touch "$TEST_ROOT/apk-updated";;\n'
                     '  "add curl libnghttp2-14")\n'
                     '    test -f "$TEST_ROOT/apk-updated" && touch "$TEST_ROOT/curl-ready";;\n'
+                    '  "add coreutils-timeout")\n'
+                    '    test -f "$TEST_ROOT/apk-updated" && touch "$TEST_ROOT/timeout-ready";;\n'
                     '  *) exit 2;;\n'
                     'esac\n'
                 ),
@@ -91,6 +97,12 @@ class InstallerTests(unittest.TestCase):
         result, binary = self.install(wget_fail=True, curl_broken=True)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('Установка curl и libnghttp2-14', result.stdout)
+        self.assertIn('hpwnr v1.0.3', binary)
+
+    def test_missing_timeout_installs_apk_dependency(self):
+        result, binary = self.install(timeout_missing=True)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('Установка coreutils-timeout', result.stdout)
         self.assertIn('hpwnr v1.0.3', binary)
 
     def test_bad_checksum_preserves_previous_binary(self):
