@@ -20,6 +20,8 @@ wget -O /tmp/happ-forkop-install.sh https://raw.githubusercontent.com/future-use
 wget -O /tmp/happ-forkop-install.sh https://raw.githubusercontent.com/future-username/happ-forkop/fix/subscription-headers-and-reimport/bootstrap.sh && HAPP_FORKOP_REF=fix/subscription-headers-and-reimport sh /tmp/happ-forkop-install.sh
 ```
 
+Удаление на роутере — `(script=$(mktemp) && trap 'rm -f "$script"' EXIT && wget -O "$script" https://raw.githubusercontent.com/future-username/happ-forkop/main/uninstall.sh && sh "$script")`
+
 ## Режимы загрузки
 
 | Режим | Кто загружает подписку | Обновление | Когда использовать |
