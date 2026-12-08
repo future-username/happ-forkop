@@ -20,10 +20,16 @@ trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 url="https://github.com/Omegaplexx/hpwnr/releases/download/$version/hpwnr-$asset"
 if ! wget -T 20 -O "$tmp/hpwnr" "$url"; then
- command -v curl >/dev/null || {
-  echo 'Не удалось скачать hpwnr. Для повторной загрузки через DNS over HTTPS нужен curl.'
-  exit 1
- }
+ if ! curl --version >/dev/null 2>&1; then
+  command -v apk >/dev/null || {
+   echo 'Не удалось скачать hpwnr. Для повторной загрузки нужен рабочий curl.'
+   exit 1
+  }
+  echo 'Установка curl и libnghttp2-14 через APK...'
+  apk update
+  apk add curl libnghttp2-14
+  curl --version >/dev/null
+ fi
  echo 'Повторная загрузка hpwnr через DNS over HTTPS...'
  curl --noproxy '*' -fL --connect-timeout 15 --max-time 120 \
   --resolve cloudflare-dns.com:443:1.1.1.1 \
