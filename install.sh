@@ -18,10 +18,21 @@ esac
 tmp=$(mktemp -d /tmp/happ-install.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
-wget -O "$tmp/hpwnr" "https://github.com/Omegaplexx/hpwnr/releases/download/$version/hpwnr-$asset"
+url="https://github.com/Omegaplexx/hpwnr/releases/download/$version/hpwnr-$asset"
+if ! wget -T 20 -O "$tmp/hpwnr" "$url"; then
+ command -v curl >/dev/null || {
+  echo 'Не удалось скачать hpwnr. Для повторной загрузки через DNS over HTTPS нужен curl.'
+  exit 1
+ }
+ echo 'Повторная загрузка hpwnr через DNS over HTTPS...'
+ curl --noproxy '*' -fL --connect-timeout 15 --max-time 120 \
+  --resolve cloudflare-dns.com:443:1.1.1.1 \
+  --doh-url https://cloudflare-dns.com/dns-query \
+  -o "$tmp/hpwnr" "$url"
+fi
 printf '%s  %s\n' "$hash" "$tmp/hpwnr" | sha256sum -c -
 chmod 700 "$tmp/hpwnr"
-"$tmp/hpwnr" help > "$tmp/help"
+"$tmp/hpwnr" help > "$tmp/help" 2>&1
 grep -q 'hpwnr v1.0.3' "$tmp/help" && grep -q 'stdout' "$tmp/help" || { echo 'Нужна полная сборка hpwnr v1.0.3 с поддержкой загрузки.'; exit 1; }
 mkdir -p /etc/happ-forkop /usr/libexec /usr/share/luci/menu.d /usr/share/rpcd/acl.d
 chmod 700 /etc/happ-forkop
