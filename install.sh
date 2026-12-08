@@ -40,6 +40,12 @@ printf '%s  %s\n' "$hash" "$tmp/hpwnr" | sha256sum -c -
 chmod 700 "$tmp/hpwnr"
 "$tmp/hpwnr" help > "$tmp/help" 2>&1
 grep -q 'hpwnr v1.0.3' "$tmp/help" && grep -q 'stdout' "$tmp/help" || { echo 'Нужна полная сборка hpwnr v1.0.3 с поддержкой загрузки.'; exit 1; }
+if ! timeout 1 true >/dev/null 2>&1 && command -v apk >/dev/null; then
+ echo 'Установка coreutils-timeout через APK...'
+ apk update
+ apk add coreutils-timeout
+ timeout 1 true
+fi
 mkdir -p /etc/happ-forkop /usr/libexec /usr/share/luci/menu.d /usr/share/rpcd/acl.d
 chmod 700 /etc/happ-forkop
 cp "$tmp/hpwnr" /usr/bin/hpwnr
