@@ -13,7 +13,7 @@ PINNED_X64 = '57e448bf9d2a3e6db09378943770f85006b0efb41ef7581e14f17e4eaf331486'
 
 
 class InstallerTests(unittest.TestCase):
-    def install(self, *, bad_hash=False, bad_help=False, download_fail=False):
+    def install(self, *, bad_hash=False, bad_help=False, wget_fail=False, download_fail=False):
         with tempfile.TemporaryDirectory() as cwd:
             root = Path(cwd)
             for part in ['etc/config', 'usr/bin', 'etc/init.d', 'tmp', 'bin', 'www/luci-static/resources/view/forkop']:
@@ -22,7 +22,7 @@ class InstallerTests(unittest.TestCase):
             (root/'www/luci-static/resources/view/forkop/main.js').touch()
             old = root/'usr/bin/hpwnr'
             old.write_text('previous decoder')
-            payload = '#!/bin/sh\nprintf "hpwnr '+('lite v1.0.3' if bad_help else 'v1.0.3')+'\\n'+('' if bad_help else 'stdout\\n')+'"\n'
+            payload = '#!/bin/sh\nprintf "hpwnr '+('lite v1.0.3' if bad_help else 'v1.0.3')+'\\n'+('' if bad_help else 'stdout\\n')+'" >&2\n'
             (root/'download-payload').write_text(payload)
             digest = hashlib.sha256(payload.encode()).hexdigest()
             scripts = {
@@ -30,7 +30,24 @@ class InstallerTests(unittest.TestCase):
                 'bin/uname': '#!/bin/sh\necho x86_64\n',
                 'bin/uci': '#!/bin/sh\necho 2.0.0\n',
                 'bin/jsonfilter': '#!/bin/sh\nexit 0\n',
-                'bin/wget': '#!/bin/sh\n'+('exit 1\n' if download_fail else 'cp "$TEST_ROOT/download-payload" "$2"\n'),
+                'bin/wget': (
+                    '#!/bin/sh\n'
+                    '[ "$1" = -T ] && shift 2\n'
+                    '[ "$1" = -O ] || exit 2\n'
+                    + ('exit 1\n' if wget_fail or download_fail else 'cp "$TEST_ROOT/download-payload" "$2"\n')
+                ),
+                'bin/curl': (
+                    '#!/bin/sh\n'
+                    + ('exit 1\n' if download_fail else
+                       'while [ "$#" -gt 1 ]; do\n'
+                       '  if [ "$1" = -o ]; then\n'
+                       '    cp "$TEST_ROOT/download-payload" "$2"\n'
+                       '    exit $?\n'
+                       '  fi\n'
+                       '  shift\n'
+                       'done\n'
+                       'exit 2\n')
+                ),
                 'etc/init.d/rpcd': '#!/bin/sh\nexit 0\n'
             }
             for name, content in scripts.items():
@@ -52,6 +69,12 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('hpwnr v1.0.3', binary)
         self.assertIn('stdout', binary)
+
+    def test_wget_failure_uses_curl(self):
+        result, binary = self.install(wget_fail=True)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('DNS over HTTPS', result.stdout)
+        self.assertIn('hpwnr v1.0.3', binary)
 
     def test_bad_checksum_preserves_previous_binary(self):
         result, binary = self.install(bad_hash=True)
