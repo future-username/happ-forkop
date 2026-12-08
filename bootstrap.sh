@@ -16,6 +16,10 @@ trap 'exit 1' HUP INT TERM
 echo 'Скачивание Happ → Forkop...'
 wget -O "$tmp/package.tar.gz" "https://codeload.github.com/future-username/happ-forkop/tar.gz/$ref"
 mkdir "$tmp/package"
-tar -xzf "$tmp/package.tar.gz" --strip-components=1 -C "$tmp/package"
-[ -f "$tmp/package/install.sh" ] || { echo 'В архиве нет установщика.'; exit 1; }
-sh "$tmp/package/install.sh"
+tar -xzf "$tmp/package.tar.gz" -C "$tmp/package"
+set -- "$tmp/package"/happ-forkop-*/install.sh
+if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+ echo 'В архиве не найден единственный установщик.'
+ exit 1
+fi
+sh "$1"
