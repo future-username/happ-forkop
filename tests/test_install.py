@@ -13,7 +13,7 @@ PINNED_X64 = '57e448bf9d2a3e6db09378943770f85006b0efb41ef7581e14f17e4eaf331486'
 
 
 class InstallerTests(unittest.TestCase):
-    def install(self, *, bad_hash=False, bad_help=False, wget_fail=False, download_fail=False):
+    def install(self, *, bad_hash=False, bad_help=False, wget_fail=False, download_fail=False, curl_broken=False):
         with tempfile.TemporaryDirectory() as cwd:
             root = Path(cwd)
             for part in ['etc/config', 'usr/bin', 'etc/init.d', 'tmp', 'bin', 'www/luci-static/resources/view/forkop']:
@@ -36,8 +36,19 @@ class InstallerTests(unittest.TestCase):
                     '[ "$1" = -O ] || exit 2\n'
                     + ('exit 1\n' if wget_fail or download_fail else 'cp "$TEST_ROOT/download-payload" "$2"\n')
                 ),
+                'bin/apk': (
+                    '#!/bin/sh\n'
+                    'case "$*" in\n'
+                    '  update) touch "$TEST_ROOT/apk-updated";;\n'
+                    '  "add curl libnghttp2-14")\n'
+                    '    test -f "$TEST_ROOT/apk-updated" && touch "$TEST_ROOT/curl-ready";;\n'
+                    '  *) exit 2;;\n'
+                    'esac\n'
+                ),
                 'bin/curl': (
                     '#!/bin/sh\n'
+                    + ('test -f "$TEST_ROOT/curl-ready" || exit 127\n' if curl_broken else '')
+                    + ('[ "$1" != --version ] || exit 0\n')
                     + ('exit 1\n' if download_fail else
                        'while [ "$#" -gt 1 ]; do\n'
                        '  if [ "$1" = -o ]; then\n'
@@ -74,6 +85,12 @@ class InstallerTests(unittest.TestCase):
         result, binary = self.install(wget_fail=True)
         self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
         self.assertIn('DNS over HTTPS', result.stdout)
+        self.assertIn('hpwnr v1.0.3', binary)
+
+    def test_broken_curl_installs_apk_dependencies(self):
+        result, binary = self.install(wget_fail=True, curl_broken=True)
+        self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
+        self.assertIn('Установка curl и libnghttp2-14', result.stdout)
         self.assertIn('hpwnr v1.0.3', binary)
 
     def test_bad_checksum_preserves_previous_binary(self):
